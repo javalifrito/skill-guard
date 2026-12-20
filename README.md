@@ -42,3 +42,6 @@ Ask Claude "is this skill safe?" with a link, zip, folder or marketplace name, o
 ## Note
 
 Scanning this skill with itself reports many CRITICAL/HIGH hits. They are false positives: the scanner's own detection patterns and the checklist in `SKILL.md` name the very things they look for.
+
+## New computer / weekly sweep
+`bash install.sh [--weekly] [--dry-run]` installs the skill, never uses sudo, and does not touch `~/.claude/settings.json` (the hook needs one yes). `--weekly` adds a Sunday 10:00 drift check (`scripts/weekly_sweep.sh`, 0 tokens, no popups; result in `~/.javali/skill-guard-sweep.txt`). Pins live per machine in `~/.javali/skill-guard-approvals.json`. `kit-entry.json` is this tool's entry for the Mac kit manifest. Repair path: `gate.py salvage <src> --keep=a,b --out=<dir>` copies only the wanted files and re-checks them.

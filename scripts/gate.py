@@ -5,6 +5,7 @@ Usage:
   gate.py approve <dir> --name=<name> [--source=<url@sha>]             pin the exact bytes (only after a human yes)
   gate.py verify <dir> [--name=<name>]                                 drift check against pins (0 tokens)
   gate.py sweep <skills-root>                                          verify every skill folder under a root
+  gate.py salvage <src> --keep=<relpath>[,<relpath>...] --out=<new dir>  repair path: copy only the wanted files, re-check
 Verdicts: AUTO-REJECT (script is certain) | AUTO-CLEAN (nothing to read) | REVIEW (LLM reads only the packet).
 Exit: 0 clean/verified, 1 review needed or drift, 2 reject, 64 bad usage. Stdlib only. Never runs the target's code.
 --osv sends dependency names+versions (never user data) to api.osv.dev; skipped silently when offline.
@@ -12,7 +13,7 @@ Exit: 0 clean/verified, 1 review needed or drift, 2 reject, 64 bad usage. Stdlib
 import hashlib, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.join(HERE, "..")
-PINS = os.environ.get("SKILLGUARD_PINS", os.path.join(BASE, "approvals.json"))
+PINS = os.environ.get("SKILLGUARD_PINS", os.path.expanduser("~/.javali/skill-guard-approvals.json"))  # per machine, never in the repo
 CONTEXT = 3          # lines of context around a flagged line in the review packet
 PACKET_MAX = 60      # max flagged spots shown; the rest are counted, not printed
 SKIP_DIRS = {".git", "node_modules", "__pycache__"}
@@ -158,6 +159,7 @@ def cmd_approve(root, opts):
     th, files = tree_hash(root); pins = load_pins()
     import datetime
     pins[name] = {"tree": th, "files": files, "source": src, "date": datetime.date.today().isoformat()}
+    os.makedirs(os.path.dirname(PINS), exist_ok=True)
     with open(PINS, "w", encoding="utf-8") as f: json.dump(pins, f, indent=1, sort_keys=True)
     print(f"pinned {name} {th[:16]} ({len(files)} files)")
 
@@ -184,16 +186,32 @@ def cmd_sweep(root):
     for n in sorted(os.listdir(root)):
         p = os.path.join(root, n)
         if os.path.isdir(p) and not n.startswith("."):
-            st, diff = verify_one(p, n, pins); bad += st != "OK"
+            st, diff = verify_one(p, n, pins); bad += st == "DRIFT"
             print(f"{st:9} {n}" + (f"  ({', '.join(diff[:3])})" if diff else ""))
     sys.exit(1 if bad else 0)
 
 
+def cmd_salvage(root, opts):
+    """Repair path, step 1: keep only the wanted element. Drops everything else (scripts, hooks, hidden files),
+    then runs the same check on the copy. Judgment edits stay with fix.py; a REJECT here means rebuild from purpose."""
+    import shutil
+    keep = next((o.split("=", 1)[1] for o in opts if o.startswith("--keep=")), "")
+    out = next((o.split("=", 1)[1] for o in opts if o.startswith("--out=")), "")
+    if not keep or not out or os.path.exists(out): sys.exit("salvage needs --keep=a,b and a new --out=<dir>")
+    for rel in filter(None, keep.split(",")):
+        src = os.path.realpath(os.path.join(root, rel))
+        if not src.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(src) or os.path.islink(os.path.join(root, rel)):
+            sys.exit(f"refused: {rel} (outside folder, missing, or a symlink)")
+        dst = os.path.join(out, rel); os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copyfile(src, dst)
+    print(f"salvaged {len(keep.split(','))} file(s) -> {out}; re-checking the copy:")
+    cmd_check(out, [o for o in opts if o.startswith("--source=")])
+
+
 def main():
     a = sys.argv[1:]; pos = [x for x in a if not x.startswith("--")]; opts = [x for x in a if x.startswith("--")]
-    if len(pos) < 2 or pos[0] not in ("check", "approve", "verify", "sweep"): print(__doc__); sys.exit(64)
+    if len(pos) < 2 or pos[0] not in ("check", "approve", "verify", "sweep", "salvage"): print(__doc__); sys.exit(64)
     if not os.path.isdir(pos[1]): sys.exit(f"not a folder: {pos[1]}")
-    {"check": cmd_check, "approve": cmd_approve, "verify": cmd_verify}.get(pos[0], lambda r, o: cmd_sweep(r))(pos[1], opts)
+    {"check": cmd_check, "approve": cmd_approve, "verify": cmd_verify, "salvage": cmd_salvage}.get(pos[0], lambda r, o: cmd_sweep(r))(pos[1], opts)
 
 
 if __name__ == "__main__":

@@ -7,3 +7,4 @@ guard-log.jsonl
 tests/backtest-4a.txt
 scripts/*.v1-backup
 dist/
+approvals.json

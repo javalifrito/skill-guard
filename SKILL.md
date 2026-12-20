@@ -31,7 +31,13 @@ Run this **before** any install, enable, or first use of a shared skill/plugin. 
    - **What to do**: a plain action for every severity found (Critical: do not install · High: do not install until fixed · Medium: check the flagged lines first · Low: OK, just be aware).
    - **Cheapest rewrite**: the smallest fix per risk category. Add `--color` for a terminal colour bar.
 
-4. **Manual review (required; the scanner is only triage).** Read **every** file in the inventory, including sub-skills, `references/`, `scripts/`, `agents/`, `commands/`, `hooks/`, `.claude-plugin/plugin.json`, `.mcp.json`, `package.json`, `requirements.txt`, and hidden files. For each, answer:
+3b. **Gate (script decides first).** `python3 -I <skill-dir>/scripts/gate.py check <src-dir> [--source=<url>] [--osv]` returns one of:
+   - **AUTO-REJECT**: confirmed CRITICAL or blocklisted source. Stop; tell the user. No LLM reading.
+   - **AUTO-CLEAN**: nothing to read (or bytes identical to a pinned approval). Go to step 6 with verdict APPROVE.
+   - **REVIEW**: you read **only the printed review packet** (flagged lines plus 3 lines of context), not every file. Read a whole file only if a packet spot cannot be judged without it, or the scanner lists binaries/obfuscation.
+   After a human yes: `gate.py approve <src-dir> --name=<name> --source=<url@sha>` pins the exact bytes; `gate.py sweep ~/.claude/skills` later reports DRIFT at 0 tokens.
+
+4. **Manual review (only for what the gate left in REVIEW).** The 15-point checklist below is the lens for each packet spot, not a reading assignment for every file:
    | # | Check | Look for |
    |---|---|---|
    | 1 | Security flaws | eval/exec, shell injection, unsafe deserialization, path traversal, overly broad file globs |

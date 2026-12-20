@@ -18,6 +18,7 @@ It never runs the code it audits. It only reads it.
 |---|---|
 | `SKILL.md` | The skill: when it triggers, hard rules, steps, verdict rules |
 | `scripts/scan.py` | Static scanner. `python3 -I scan.py <dir> [--json] [--full] [--color] [--mark-clean] [--exclude=<path>]` |
+| `scripts/gate.py` | Zero-token gate: scripted verdict (AUTO-REJECT / AUTO-CLEAN / REVIEW + review packet), hash pins, drift sweep, optional OSV dependency check |
 | `scripts/card.py` | Plain-language problems card from `scan.py --json` |
 | `scripts/fix.py` | Fix mode: `plan`, `apply`, `record`, `verify` (writes a `<name>-safe` copy, never edits the original) |
 | `scripts/guard_hook.py` | Optional PreToolUse hook that blocks unaudited installs (`hooks/settings-snippet.json`) |
